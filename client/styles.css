@@ -45,6 +45,18 @@ button {
     padding: clamp(36px, 7vw, 76px) 0 28px;
 }
 
+.hosting-notice {
+    margin-bottom: 18px;
+    padding: 12px 16px;
+    border: 1px solid rgba(255, 204, 102, 0.32);
+    border-radius: 12px;
+    color: #ffe1a3;
+    background: rgba(255, 204, 102, 0.08);
+    font-size: 0.84rem;
+    line-height: 1.5;
+    text-align: center;
+}
+
 .hero {
     margin: 0 auto 34px;
     text-align: center;

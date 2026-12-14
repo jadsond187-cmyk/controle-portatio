@@ -8,13 +8,10 @@ const touchpad = document.getElementById("touchpad");
 const leftClick = document.getElementById("leftClick");
 const rightClick = document.getElementById("rightClick");
 
-// Endereço público do servidor no Render
-const SERVER_URL = "wss://SEU-SERVICO.onrender.com";
-
 let socket = null;
 let authenticated = false;
-let pcConnected = false;
 
+// Exibe o status da conexão
 function showStatus(message, color) {
     status.textContent = message;
     status.style.color = color;
@@ -24,105 +21,58 @@ function showStatus(message, color) {
 form.addEventListener("submit", (event) => {
     event.preventDefault();
 
-    const token = tokenInput.value.trim();
-
-    if (!token) {
-        showStatus("Informe o token de acesso.", "#ff5555");
+    if (!window.location.host) {
+        showStatus(
+            "Abra esta página pelo endereço do servidor.",
+            "#ff5555"
+        );
         return;
     }
 
-    if (socket) {
-        socket.close();
-    }
+    const protocol =
+        window.location.protocol === "https:" ? "wss:" : "ws:";
+
+    socket = new WebSocket(`${protocol}//${window.location.host}`);
+
+    const token = tokenInput.value.trim();
 
     authenticated = false;
-    pcConnected = false;
     connectButton.disabled = true;
 
-    showStatus("Conectando ao servidor...", "#ffcc66");
+    showStatus("Conectando...", "#ffcc66");
 
-    const currentSocket = new WebSocket(SERVER_URL);
-    socket = currentSocket;
-
-    currentSocket.addEventListener("open", () => {
-        currentSocket.send(JSON.stringify({
-            role: "control",
-            token: token
-        }));
-
+    socket.addEventListener("open", () => {
+        socket.send(JSON.stringify({ token }));
         tokenInput.value = "";
     });
 
-    currentSocket.addEventListener("message", (event) => {
-        let response;
-
-        try {
-            response = JSON.parse(event.data);
-        } catch {
-            showStatus("Resposta inválida do servidor.", "#ff5555");
-            return;
-        }
+    socket.addEventListener("message", (event) => {
+        const response = JSON.parse(event.data);
 
         if (response.status === "connected") {
             authenticated = true;
-
-            showStatus(
-                "Celular autenticado! Aguardando computador...",
-                "#ffcc66"
-            );
-        }
-
-        else if (response.status === "pc_connected") {
-            pcConnected = true;
-
-            showStatus(
-                "Computador conectado! Controle disponível.",
-                "#00ff88"
-            );
-        }
-
-        else if (response.status === "pc_disconnected") {
-            pcConnected = false;
-
-            showStatus("Computador desconectado.", "#ff5555");
-        }
-
-        else if (response.status === "error") {
-            authenticated = false;
-            pcConnected = false;
-
-            showStatus(
-                response.message || "Falha na autenticação.",
-                "#ff5555"
-            );
+            showStatus("Conectado ao computador", "#00ff88");
         }
     });
 
-    currentSocket.addEventListener("error", () => {
-        if (socket !== currentSocket) return;
-
+    socket.addEventListener("error", () => {
         showStatus(
-            "Erro de conexão. Verifique o servidor do Render.",
+            "Erro de conexão. Verifique se o servidor está ativo.",
             "#ff5555"
         );
     });
 
-    currentSocket.addEventListener("close", () => {
-        if (socket !== currentSocket) return;
-
+    socket.addEventListener("close", () => {
         authenticated = false;
-        pcConnected = false;
         connectButton.disabled = false;
-
-        showStatus("Conexão encerrada.", "#ff5555");
+        showStatus("Desconectado", "#ff5555");
     });
 });
 
-// Envia comandos ao computador
+// Envia comandos ao servidor
 function sendCommand(data) {
     if (
         authenticated &&
-        pcConnected &&
         socket &&
         socket.readyState === WebSocket.OPEN
     ) {
@@ -130,15 +80,17 @@ function sendCommand(data) {
     }
 }
 
-// Movimento do mouse
+// Movimento do mouse pelo computador
 let lastX = 0;
 let lastY = 0;
 let pointerActive = false;
 
+// Movimento usando mouse físico
 touchpad.addEventListener("pointerdown", (event) => {
     if (event.pointerType === "touch") return;
 
     pointerActive = true;
+
     lastX = event.clientX;
     lastY = event.clientY;
 
@@ -171,12 +123,13 @@ touchpad.addEventListener("pointercancel", () => {
     pointerActive = false;
 });
 
-// Gestos pelo celular
+// Gestos usando os dedos
 let lastTouchX = 0;
 let lastTouchY = 0;
 let lastScrollY = 0;
 let scrollAccumulator = 0;
 
+// Início do toque
 touchpad.addEventListener("touchstart", (event) => {
     event.preventDefault();
 
@@ -194,9 +147,11 @@ touchpad.addEventListener("touchstart", (event) => {
     }
 }, { passive: false });
 
+// Movimento dos dedos
 touchpad.addEventListener("touchmove", (event) => {
     event.preventDefault();
 
+    // Um dedo: movimenta o cursor
     if (event.touches.length === 1) {
         const touch = event.touches[0];
 
@@ -213,6 +168,7 @@ touchpad.addEventListener("touchmove", (event) => {
         });
     }
 
+    // Dois dedos: rola a tela
     if (event.touches.length === 2) {
         const currentY =
             (event.touches[0].clientY +
@@ -236,6 +192,7 @@ touchpad.addEventListener("touchmove", (event) => {
     }
 }, { passive: false });
 
+// Finalização do toque
 touchpad.addEventListener("touchend", (event) => {
     if (event.touches.length === 1) {
         lastTouchX = event.touches[0].clientX;
@@ -243,26 +200,16 @@ touchpad.addEventListener("touchend", (event) => {
     }
 });
 
-// Rolagem pela rodinha
-touchpad.addEventListener("wheel", (event) => {
-    event.preventDefault();
-
-    const amount = Math.round(-event.deltaY / 50);
-
-    if (amount !== 0) {
-        sendCommand({
-            action: "scroll",
-            amount: amount
-        });
-    }
-}, { passive: false });
-
 // Clique esquerdo
 leftClick.addEventListener("click", () => {
-    sendCommand({ action: "click" });
+    sendCommand({
+        action: "click"
+    });
 });
 
 // Clique direito
 rightClick.addEventListener("click", () => {
-    sendCommand({ action: "right_click" });
+    sendCommand({
+        action: "right_click"
+    });
 });
